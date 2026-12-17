@@ -6,7 +6,18 @@ const PortfolioContext = createContext(null);
 const STORAGE_KEY = 'rajkishore_portfolio_data';
 const INBOX_STORAGE_KEY = 'portfolio_inbox_messages';
 const ADMIN_PASSWORD_KEY = 'rajkishore_admin_custom_password';
+const AI_SETTINGS_STORAGE_KEY = 'rajkishore_ai_assistant_settings';
 const DEFAULT_ADMIN_PASSWORD = import.meta.env.VITE_ADMIN_PASSWORD || 'Raj@Admin2026';
+
+export const DEFAULT_AI_SETTINGS = {
+  enabled: true,
+  assistantName: "Rajkishore's AI Assistant",
+  assistantBio:
+    "Hi! I'm Rajkishore Pradhan's AI Assistant powered by Gemini. Ask me about his SAP S/4HANA & BTP expertise, Order-to-Cash (O2C) case studies, Python & SQL projects, industrial automation background, or contact details.",
+  customSystemPrompt:
+    'Be concise, warm, and recruiter-friendly. Highlight verified SAP Activate methodologies, Order-to-Cash (O2C) consulting skills, Python/SQL analytics, and Dr. Reddy\'s / OPTCL / SDI engineering discipline when relevant.',
+  quickPrompts: ['SAP Skills', 'Projects', 'Experience', 'Education & Contact'],
+};
 
 const INITIAL_INBOX_MESSAGES = [
   {
@@ -134,6 +145,59 @@ export function PortfolioProvider({ children }) {
       console.error('Failed to persist inbox messages', e);
     }
   }, [inbox]);
+
+  // ================= AI ASSISTANT SETTINGS =================
+  const [aiSettings, setAiSettings] = useState(() => {
+    try {
+      const saved = localStorage.getItem(AI_SETTINGS_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        return {
+          ...DEFAULT_AI_SETTINGS,
+          ...parsed,
+        };
+      }
+    } catch (e) {
+      console.error('Failed to parse AI settings from storage', e);
+    }
+    return DEFAULT_AI_SETTINGS;
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(AI_SETTINGS_STORAGE_KEY, JSON.stringify(aiSettings));
+    } catch (e) {
+      console.error('Failed to persist AI settings', e);
+    }
+  }, [aiSettings]);
+
+  const updateAiSettings = (updatedFields) => {
+    setAiSettings((prev) => ({
+      ...prev,
+      ...updatedFields,
+    }));
+    showToast('AI Assistant settings saved!', 'success');
+  };
+
+  const toggleAiAssistant = () => {
+    setAiSettings((prev) => {
+      const nextState = !prev.enabled;
+      showToast(
+        nextState ? 'AI Assistant enabled on portfolio!' : 'AI Assistant hidden from portfolio.',
+        nextState ? 'success' : 'info'
+      );
+      return {
+        ...prev,
+        enabled: nextState,
+      };
+    });
+  };
+
+  const resetAiSettings = () => {
+    setAiSettings(DEFAULT_AI_SETTINGS);
+    localStorage.removeItem(AI_SETTINGS_STORAGE_KEY);
+    showToast('AI Assistant settings reset to defaults.', 'info');
+  };
 
   // ================= CRUD: PERSONAL INFO & ABOUT =================
   const updatePersonalInfo = (updatedFields) => {
@@ -467,6 +531,11 @@ export function PortfolioProvider({ children }) {
         verifyAdminPassword,
         changeAdminPassword,
         resetAdminPasswordToDefault,
+        // AI Assistant
+        aiSettings,
+        updateAiSettings,
+        toggleAiAssistant,
+        resetAiSettings,
       }}
     >
       {children}

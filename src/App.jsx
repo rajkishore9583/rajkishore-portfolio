@@ -10,6 +10,7 @@ import CertificationsEducation from './components/CertificationsEducation';
 import Projects from './components/Projects';
 import Contact from './components/Contact';
 import Footer from './components/Footer';
+import AIAssistant from './components/AIAssistant';
 import Admin from './pages/Admin';
 
 function MainPortfolioContent() {
@@ -109,6 +110,9 @@ function MainPortfolioContent() {
 
       {/* Footer */}
       <Footer darkMode={darkMode} />
+
+      {/* Floating Gemini AI Portfolio Assistant */}
+      <AIAssistant darkMode={darkMode} />
     </div>
   );
 }

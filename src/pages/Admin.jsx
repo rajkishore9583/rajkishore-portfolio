@@ -5,7 +5,7 @@ import {
   LayoutDashboard, User, FolderKanban, Cpu, Briefcase, Award, 
   Mail, Download, Upload, RotateCcw, Plus, Trash2, Edit3, Save, 
   ExternalLink, Check, Eye, EyeOff, Sparkles, Shield, ToggleLeft, ToggleRight, X,
-  Key
+  Key, Bot, Zap, Activity
 } from 'lucide-react';
 import { usePortfolio } from '../context/PortfolioContext';
 
@@ -48,6 +48,11 @@ export default function Admin({ darkMode, onNavigateHome }) {
     verifyAdminPassword,
     changeAdminPassword,
     resetAdminPasswordToDefault,
+    // AI Assistant
+    aiSettings,
+    updateAiSettings,
+    toggleAiAssistant,
+    resetAiSettings,
     showToast
   } = usePortfolio();
 
@@ -316,6 +321,7 @@ export default function Admin({ darkMode, onNavigateHome }) {
     { id: 'experience', label: 'Experience', icon: Briefcase, badge: data.experienceData.length },
     { id: 'certifications', label: 'Certificates & Education', icon: Award },
     { id: 'inbox', label: 'Messages Inbox', icon: Mail, badge: unreadMessagesCount > 0 ? unreadMessagesCount : null },
+    { id: 'ai-assistant', label: 'AI Assistant', icon: Bot, badge: aiSettings?.enabled !== false ? 'ON' : 'OFF' },
     { id: 'security', label: 'Security & Password', icon: KeyRound },
     { id: 'backup', label: 'Backup & Reset', icon: Download },
   ];
@@ -491,6 +497,16 @@ export default function Admin({ darkMode, onNavigateHome }) {
                 deleteInboxMessage={deleteInboxMessage} 
                 toggleMessageRead={toggleMessageRead} 
                 clearInbox={clearInbox} 
+              />
+            )}
+
+            {activeTab === 'ai-assistant' && (
+              <AIAssistantManager 
+                aiSettings={aiSettings} 
+                updateAiSettings={updateAiSettings} 
+                toggleAiAssistant={toggleAiAssistant} 
+                resetAiSettings={resetAiSettings} 
+                showToast={showToast}
               />
             )}
 
@@ -2177,6 +2193,351 @@ function SecurityPasswordManager({ changeAdminPassword, resetAdminPasswordToDefa
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Reset Password to Default</span>
             </button>
+          </div>
+
+        </div>
+
+      </div>
+    </motion.div>
+  );
+}
+
+// =========================================================================
+// 9. AI ASSISTANT MANAGER PANEL
+// =========================================================================
+function AIAssistantManager({ aiSettings, updateAiSettings, toggleAiAssistant, resetAiSettings, showToast }) {
+  const [form, setForm] = useState({
+    assistantName: aiSettings?.assistantName || "Rajkishore's AI Assistant",
+    assistantBio: aiSettings?.assistantBio || '',
+    customSystemPrompt: aiSettings?.customSystemPrompt || '',
+    quickPromptsText: (aiSettings?.quickPrompts || ['SAP Skills', 'Projects', 'Experience', 'Education & Contact']).join(', '),
+  });
+
+  const [testing, setTesting] = useState(false);
+  const [testResult, setTestResult] = useState(null);
+
+  const handleSave = (e) => {
+    e.preventDefault();
+    const parsedChips = form.quickPromptsText
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    updateAiSettings({
+      assistantName: form.assistantName.trim() || "Rajkishore's AI Assistant",
+      assistantBio: form.assistantBio.trim(),
+      customSystemPrompt: form.customSystemPrompt.trim(),
+      quickPrompts: parsedChips.length > 0 ? parsedChips : ['SAP Skills', 'Projects', 'Experience'],
+    });
+  };
+
+  const handleReset = () => {
+    if (window.confirm('Reset AI Assistant persona, bio, and prompt settings to defaults?')) {
+      resetAiSettings();
+      setTimeout(() => {
+        setForm({
+          assistantName: "Rajkishore's AI Assistant",
+          assistantBio:
+            "Hi! I'm Rajkishore Pradhan's AI Assistant powered by Gemini. Ask me about his SAP S/4HANA & BTP expertise, Order-to-Cash (O2C) case studies, Python & SQL projects, industrial automation background, or contact details.",
+          customSystemPrompt:
+            "Be concise, warm, and recruiter-friendly. Highlight verified SAP Activate methodologies, Order-to-Cash (O2C) consulting skills, Python/SQL analytics, and Dr. Reddy's / OPTCL / SDI engineering discipline when relevant.",
+          quickPromptsText: 'SAP Skills, Projects, Experience, Education & Contact',
+        });
+      }, 50);
+    }
+  };
+
+  const handleTestConnection = async () => {
+    setTesting(true);
+    setTestResult(null);
+
+    try {
+      const response = await fetch('/api/assistant', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'test',
+          assistantBio: form.assistantBio,
+          customSystemPrompt: form.customSystemPrompt,
+        }),
+      });
+
+      const contentType = response.headers.get('content-type') || '';
+      const payload = contentType.includes('application/json')
+        ? await response.json()
+        : { error: 'API route returned non-JSON response. Deploy to Vercel or use Vite dev server.' };
+
+      if (!response.ok) {
+        setTestResult({
+          ok: false,
+          missingApiKey: Boolean(payload.missingApiKey),
+          error: payload.error || 'Gemini API test failed.',
+        });
+        showToast('Gemini connection check failed.', 'error');
+      } else {
+        setTestResult({
+          ok: true,
+          model: payload.model,
+          latencyMs: payload.latencyMs,
+          reply: payload.reply,
+        });
+        showToast('Gemini AI connection verified!', 'success');
+      }
+    } catch (err) {
+      setTestResult({
+        ok: false,
+        error: err?.message || 'Network error calling /api/assistant.',
+      });
+      showToast('Unable to reach /api/assistant endpoint.', 'error');
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  const isEnabled = aiSettings?.enabled !== false;
+
+  return (
+    <motion.div
+      key="ai-assistant"
+      initial={{ opacity: 0, y: 15 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -15 }}
+      transition={{ duration: 0.3 }}
+      className="space-y-6"
+    >
+      {/* Top Status & Toggle Header */}
+      <div className="p-6 sm:p-8 rounded-3xl glass-dark border border-purple-500/30 relative overflow-hidden flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5">
+          <div className="p-3 rounded-2xl bg-gradient-to-tr from-purple-600/30 to-cyan-500/20 border border-purple-500/40 text-cyan-300 shadow-glow-sm">
+            <Bot className="w-6 h-6" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <h2 className="text-xl sm:text-2xl font-bold text-white tracking-tight">Gemini AI Assistant</h2>
+              <span
+                className={`text-[10px] font-mono px-2.5 py-0.5 rounded-full border ${
+                  isEnabled
+                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                    : 'bg-slate-800 text-slate-400 border-slate-600/40'
+                }`}
+              >
+                {isEnabled ? 'ACTIVE ON SITE' : 'DISABLED'}
+              </span>
+            </div>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Configure your Gemini-powered portfolio chatbot, test API connectivity, and manage visibility
+            </p>
+          </div>
+        </div>
+
+        {/* Enable / Disable Toggle Switch */}
+        <button
+          type="button"
+          onClick={toggleAiAssistant}
+          className={`inline-flex items-center gap-2.5 px-4 py-2.5 rounded-full text-xs font-bold border transition-all shrink-0 cursor-pointer ${
+            isEnabled
+              ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25'
+              : 'bg-slate-900/70 border-purple-500/30 text-slate-300 hover:border-purple-400'
+          }`}
+        >
+          {isEnabled ? (
+            <ToggleRight className="w-5 h-5 text-emerald-400" />
+          ) : (
+            <ToggleLeft className="w-5 h-5 text-slate-400" />
+          )}
+          <span>{isEnabled ? 'Assistant Enabled' : 'Assistant Disabled'}</span>
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        
+        {/* Left Column: Edit AI Bio & System Prompt */}
+        <div className="lg:col-span-7">
+          <form onSubmit={handleSave} className="p-6 sm:p-8 rounded-3xl glass-dark border border-purple-500/25 space-y-5">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-purple-400" />
+                Persona Bio & System Guidance
+              </h3>
+              <button
+                type="button"
+                onClick={handleReset}
+                className="text-xs text-amber-300 hover:text-amber-200 inline-flex items-center gap-1 cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Reset Defaults</span>
+              </button>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-purple-300 mb-1.5">
+                Assistant Display Name
+              </label>
+              <input
+                type="text"
+                value={form.assistantName}
+                onChange={(e) => setForm({ ...form, assistantName: e.target.value })}
+                placeholder="Rajkishore's AI Assistant"
+                className="w-full px-4 py-3 rounded-xl text-sm bg-[#130924]/80 border border-purple-500/30 text-white placeholder-slate-500 focus:border-cyan-400 outline-none transition-all"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-purple-300 mb-1.5">
+                AI Bio & Welcome Message
+              </label>
+              <textarea
+                rows={3}
+                value={form.assistantBio}
+                onChange={(e) => setForm({ ...form, assistantBio: e.target.value })}
+                placeholder="Greeting displayed when visitors open the chat drawer..."
+                className="w-full px-4 py-3 rounded-xl text-sm bg-[#130924]/80 border border-purple-500/30 text-white placeholder-slate-500 focus:border-cyan-400 outline-none transition-all resize-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-purple-300 mb-1.5">
+                Additional System Prompt / Tone Instructions
+              </label>
+              <textarea
+                rows={4}
+                value={form.customSystemPrompt}
+                onChange={(e) => setForm({ ...form, customSystemPrompt: e.target.value })}
+                placeholder="Instructions for tone, formatting, or highlighted skills..."
+                className="w-full px-4 py-3 rounded-xl text-sm bg-[#130924]/80 border border-purple-500/30 text-white placeholder-slate-500 focus:border-cyan-400 outline-none transition-all resize-none"
+              />
+              <p className="text-[11px] text-slate-400 mt-1.5">
+                Note: Your core SAP/Engineering CV knowledge base and strict server-side Privacy Guardrails remain locked and active on <code className="text-cyan-300">/api/assistant</code>.
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-purple-300 mb-1.5">
+                Quick Prompt Chips (comma-separated)
+              </label>
+              <input
+                type="text"
+                value={form.quickPromptsText}
+                onChange={(e) => setForm({ ...form, quickPromptsText: e.target.value })}
+                placeholder="SAP Skills, Projects, Experience, Education & Contact"
+                className="w-full px-4 py-3 rounded-xl text-sm bg-[#130924]/80 border border-purple-500/30 text-white placeholder-slate-500 focus:border-cyan-400 outline-none transition-all"
+              />
+            </div>
+
+            <motion.button
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
+              type="submit"
+              className="w-full py-3.5 rounded-full font-bold text-xs sm:text-sm text-white bg-gradient-to-r from-purple-600 via-purple-700 to-indigo-600 hover:from-purple-500 hover:to-cyan-600 shadow-glow-btn hover:shadow-glow transition-all flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <Save className="w-4 h-4" />
+              <span>Save AI Assistant Configuration</span>
+            </motion.button>
+          </form>
+        </div>
+
+        {/* Right Column: Test Gemini Connection & Guardrails */}
+        <div className="lg:col-span-5 space-y-6">
+          
+          {/* Gemini Connection Tester */}
+          <div className="p-6 rounded-3xl glass-dark border border-purple-500/25 space-y-4">
+            <h3 className="text-base font-bold text-white flex items-center gap-2">
+              <Zap className="w-4 h-4 text-cyan-400" />
+              Gemini API Connection Test
+            </h3>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              Send a live diagnostic ping to <code className="text-purple-300">/api/assistant</code> to verify your server-side <code className="text-cyan-300">GEMINI_API_KEY</code> and model availability.
+            </p>
+
+            <motion.button
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
+              type="button"
+              onClick={handleTestConnection}
+              disabled={testing}
+              className="w-full py-3 rounded-full text-xs font-bold text-white bg-gradient-to-r from-cyan-600 to-indigo-600 hover:from-cyan-500 hover:to-purple-600 shadow-glow-sm transition-all flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
+            >
+              {testing ? (
+                <>
+                  <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                  <span>Testing Gemini API...</span>
+                </>
+              ) : (
+                <>
+                  <Activity className="w-4 h-4" />
+                  <span>Test Gemini Connection</span>
+                </>
+              )}
+            </motion.button>
+
+            {testResult && (
+              <motion.div
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                className={`p-4 rounded-2xl border text-xs space-y-2 ${
+                  testResult.ok
+                    ? 'bg-emerald-950/35 border-emerald-500/40 text-emerald-200'
+                    : 'bg-rose-950/40 border-rose-500/40 text-rose-200'
+                }`}
+              >
+                <div className="flex items-center justify-between font-bold">
+                  <span className="flex items-center gap-1.5">
+                    {testResult.ok ? (
+                      <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                    ) : (
+                      <AlertCircle className="w-4 h-4 text-rose-400" />
+                    )}
+                    {testResult.ok ? 'Connected to Gemini API' : 'Connection Failed'}
+                  </span>
+                  {testResult.latencyMs !== undefined && (
+                    <span className="font-mono text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300">
+                      {testResult.latencyMs}ms
+                    </span>
+                  )}
+                </div>
+
+                {testResult.ok ? (
+                  <>
+                    <div className="text-[11px] font-mono text-cyan-300">
+                      Model: {testResult.model}
+                    </div>
+                    <p className="text-[11px] text-slate-300 italic bg-black/30 p-2.5 rounded-xl border border-white/10">
+                      "{testResult.reply}"
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-[11px] leading-relaxed">{testResult.error}</p>
+                )}
+              </motion.div>
+            )}
+          </div>
+
+          {/* Server Security Summary */}
+          <div className="p-6 rounded-3xl bg-slate-900/60 border border-purple-500/20 space-y-3">
+            <h4 className="text-sm font-bold text-purple-300 flex items-center gap-2">
+              <Shield className="w-4 h-4 text-emerald-400" />
+              Server-Side Key & Guardrail Protection
+            </h4>
+            <ul className="space-y-2 text-xs text-slate-400">
+              <li className="flex items-start gap-2">
+                <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
+                <span>
+                  <strong className="text-slate-200">Zero Client Key Exposure:</strong> Calls route through <code className="text-purple-300">/api/assistant</code> using server-only <code className="text-cyan-300">GEMINI_API_KEY</code>.
+                </span>
+              </li>
+              <li className="flex items-start gap-2">
+                <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
+                <span>
+                  <strong className="text-slate-200">Privacy Guardrail Active:</strong> Blocks prompt injection attempts and never exposes admin passwords or credentials.
+                </span>
+              </li>
+              <li className="flex items-start gap-2">
+                <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
+                <span>
+                  <strong className="text-slate-200">Live Portfolio Sync:</strong> Dynamically reflects any projects, skills, or contact updates saved in CMS.
+                </span>
+              </li>
+            </ul>
           </div>
 
         </div>
